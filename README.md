@@ -452,5 +452,4 @@ Capturas de tela em `docs/prints/` *(inserir após executar)*:
 - **Verificação feita pelo grupo:** os scripts foram executados no PostgreSQL em Docker, com consulta pelo pgAdmin; o DDL e as 10 consultas rodaram sem erro e os resultados foram comparados com os valores esperados. *(Completar: resultado dos testes das procedures e demais conferências.)*
 - **Limite da IA:** a IA não executou o PostgreSQL; a lógica das consultas foi conferida em outro motor (SQLite) e o restante por leitura, então a execução real ficou com o grupo.
 - **Erros encontrados e corrigidos durante o trabalho:** pasta `postgres` em vez de `postgresql` (o compose não achava os scripts); tamanho da placa diferente entre DER (8) e DDL (7); referência desatualizada de arquivo nos READMEs; `<` não funciona no PowerShell.
-- **Mudança de tema:** o grupo trocou de Biblioteca para Oficina Mecânica, tema aprovado pelo professor no checkpoint 1.
 - **Responsabilidade do grupo:** entender e conseguir explicar cada regra, consulta e procedure na defesa oral.
