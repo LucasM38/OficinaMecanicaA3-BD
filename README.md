@@ -1,1 +1,456 @@
-# OficinaMecânicaA3-BD
+# Oficina Mecânica — Projeto Integrador A3 (Banco de Dados)
+
+Sistema de gestão de uma oficina mecânica: clientes, veículos, mecânicos, catálogo de serviços e peças, e **ordens de serviço (OS)** com estoque de peças, garantia e regras de negócio dentro do banco.
+SGBD: **PostgreSQL 17** (PL/pgSQL). Aplicação: **Python** *(em desenvolvimento)*. Uso interno: quem opera é a equipe da oficina; o cliente é um cadastro, sem login.
+
+## Como rodar (só precisa do Docker)
+
+```bash
+docker compose up -d --wait        # sobe o PostgreSQL já com esquema, dados e procedures
+docker compose down -v             # apaga tudo; a próxima subida recarrega os scripts
+```
+
+Na primeira subida o banco executa, em ordem: `postgresql/01_ddl.sql`, `postgresql/02_inserts.sql` e `postgresql/procedures/procedures.sql`.
+
+| Item | Valor |
+|---|---|
+| Banco / usuário / senha | `oficina` / `oficina` / `oficina_pwd` (senha de laboratório) |
+| Porta do PostgreSQL | `5432` (outra porta: `PG_PORT=5433 docker compose up -d --wait`) |
+| Consultar pelo terminal | `docker compose exec db psql -U oficina -d oficina` |
+| pgAdmin (opcional, não é necessário para avaliar) | http://localhost:5050 (servidor `oficina` já cadastrado; senha do banco: `oficina_pwd`) |
+
+Rodar um arquivo `.sql` no PowerShell (o `<` não funciona lá):
+
+```powershell
+docker compose cp postgresql/03_consultas.sql db:/tmp/q.sql
+docker compose exec db psql -U oficina -d oficina -f /tmp/q.sql
+```
+No Mac, Linux ou Git Bash: `docker compose exec -T db psql -U oficina -d oficina < postgresql/03_consultas.sql`.
+
+## Estrutura
+
+```
+.
+├── docker-compose.yml          # banco (+ pgAdmin opcional)
+├── README.md
+├── der/
+│   ├── oficina.puml            # DER em PlantUML (fonte)
+│   ├── oficina.mmd             # DER em Mermaid
+│   └── oficina.png             # imagem do DER
+├── postgresql/
+│   ├── 01_ddl.sql              # tabelas, constraints nomeadas, ON DELETE
+│   ├── 02_inserts.sql          # dados de exemplo
+│   ├── 03_consultas.sql        # 10 consultas
+│   ├── verifica_ddl.sql        # conferência das constraints
+│   └── procedures/
+│       ├── procedures.sql      # trigger + procedures
+│       └── testes_procedures.sql
+├── pgadmin/servers.json        # servidor pré-cadastrado no pgAdmin (opcional)
+└── docs/prints/                # capturas de tela
+```
+
+
+## Modelo (DER)
+
+![DER da Oficina Mecânica](der/oficina.png)
+
+Fonte do diagrama: `der/oficina.puml` (PlantUML). A mesma modelagem em Mermaid está em `der/oficina.mmd` e abaixo (o GitHub renderiza).
+
+```mermaid
+erDiagram
+    CLIENTE ||--o{ VEICULO : "possui (1,1)-(0,N)"
+    VEICULO ||--o{ ORDEM_SERVICO : "recebe (1,1)-(0,N)"
+    MECANICO ||--o{ ORDEM_SERVICO : "responsavel por (1,1)-(0,N)"
+    ORDEM_SERVICO ||--o{ ITEM_SERVICO : "executa (1,1)-(0,N)"
+    SERVICO ||--o{ ITEM_SERVICO : "e executado em (1,1)-(0,N)"
+    ORDEM_SERVICO ||--o{ ITEM_PECA : "consome (1,1)-(0,N)"
+    PECA ||--o{ ITEM_PECA : "e usada em (1,1)-(0,N)"
+
+    CLIENTE {
+        int id_cliente PK
+        varchar cpf UK
+        varchar nome
+        varchar telefone
+        varchar email UK
+    }
+    VEICULO {
+        int id_veiculo PK
+        int id_cliente FK
+        varchar placa UK
+        varchar marca
+        varchar modelo
+        smallint ano
+        int km_atual
+    }
+    MECANICO {
+        int id_mecanico PK
+        varchar cpf UK
+        varchar nome
+        varchar especialidade
+        boolean ativo
+    }
+    SERVICO {
+        int id_servico PK
+        varchar nome UK
+        numeric valor_mao_obra
+        int garantia_dias
+    }
+    PECA {
+        int id_peca PK
+        varchar codigo UK
+        varchar descricao
+        numeric preco_venda
+        int estoque_atual
+        int estoque_minimo
+    }
+    ORDEM_SERVICO {
+        int id_os PK
+        int id_veiculo FK
+        int id_mecanico FK
+        date data_abertura
+        date data_conclusao
+        int km_entrada
+        char status "A, E, C ou X"
+        numeric valor_total
+    }
+    ITEM_SERVICO {
+        int id_item_servico PK
+        int id_os FK, UK
+        int id_servico FK, UK
+        numeric valor_cobrado
+        date garantia_ate
+    }
+    ITEM_PECA {
+        int id_item_peca PK
+        int id_os FK, UK
+        int id_peca FK, UK
+        int quantidade
+        numeric preco_unitario
+    }
+```
+
+### Cardinalidades (mín., máx.)
+
+| Relacionamento | Cardinalidade | Observação |
+|---|---|---|
+| Cliente — possui — Veículo | (1,1) — (0,N) | Todo veículo tem dono; cliente pode estar sem veículo cadastrado |
+| Veículo — recebe — Ordem_servico | (1,1) — (0,N) | Veículo novo ainda não tem OS |
+| Mecânico — responsável por — Ordem_servico | (1,1) — (0,N) | Toda OS tem um mecânico responsável |
+| Ordem_servico — executa — Item_servico | (1,1) — (0,N) | OS recém-aberta pode ainda não ter serviço (a conclusão exige pelo menos 1) |
+| Servico — é executado em — Item_servico | (1,1) — (0,N) | |
+| Ordem_servico — consome — Item_peca | (1,1) — (0,N) | Há serviços sem troca de peça |
+| Peca — é usada em — Item_peca | (1,1) — (0,N) | |
+
+### Regras de negócio (com número)
+
+| ID | Regra | Onde será aplicada |
+|---|---|---|
+| RN-01 | **Garantia de 90 dias:** serviço refeito no mesmo veículo em até 90 dias após a conclusão é cobrado a R$ 0,00 | procedure de inclusão de serviço |
+| RN-02 | **Estoque de peças:** a peça só é usada se houver saldo; o saldo nunca fica negativo; abaixo do `estoque_minimo` entra no alerta de reposição | trigger em `item_peca` + `ck_peca_estoque` |
+| RN-03 | **Limite por mecânico:** no máximo 3 OS em execução ao mesmo tempo | procedure de abertura/atribuição |
+| RN-04 | **Fidelidade:** cliente com 5 ou mais OS concluídas ganha 10% de desconto na mão de obra | procedure de conclusão |
+| RN-05 | **Conclusão:** OS só conclui com pelo menos 1 serviço; cancelada devolve as peças ao estoque | procedure de conclusão/cancelamento |
+
+Entidade com estado: `ORDEM_SERVICO.status` (A = aberta, E = em execução, C = concluída, X = cancelada).
+Operação que altera várias tabelas: concluir ou cancelar a OS mexe em `ordem_servico`, `item_peca`/`peca` e `item_servico`.
+
+### Decisões de modelagem
+
+| Decisão | Justificativa |
+|---|---|
+| `ORDEM_SERVICO` como entidade central de estado | Concentra o ciclo de vida do atendimento (A, E, C, X) e é onde ficam as regras RN-03 a RN-05 |
+| `ITEM_SERVICO` e `ITEM_PECA` como entidades associativas | Resolvem dois N:M (OS × Serviço e OS × Peça) e carregam atributos próprios (`valor_cobrado`, `garantia_ate`, `quantidade`, `preco_unitario`) |
+| `preco_unitario` e `valor_cobrado` copiados para o item | Preserva o preço praticado na data, mesmo que o catálogo mude depois |
+| `garantia_dias` em `SERVICO` e `garantia_ate` em `ITEM_SERVICO` | O prazo é regra do serviço; a data final é fato de cada execução e permite consultar a garantia vigente |
+| `VEICULO` separado de `CLIENTE` | Um cliente tem vários veículos, e a garantia (RN-01) pertence ao veículo, não à pessoa |
+| PK artificial por identidade + UK no dado natural | Chaves estáveis e curtas nas FKs; CPF, placa e código continuam únicos via `uk_*` |
+| UK composta (`id_os`, `id_servico`) e (`id_os`, `id_peca`) | Impede o mesmo serviço ou peça duas vezes na mesma OS; mais de uma unidade usa `quantidade` |
+| `valor_total` em `ORDEM_SERVICO` | Atributo derivado mantido pela procedure de conclusão, evita recalcular em toda listagem; a consulta de conferência soma os itens |
+| `MECANICO.ativo` em vez de apagar | Preserva o histórico das OS (FK com `ON DELETE RESTRICT`) |
+
+## DDL (PostgreSQL 17)
+
+Script: `postgresql/01_ddl.sql`. Cria as 8 tabelas do DER do zero, sem nenhum passo manual. O `docker-compose.yml` o executa na primeira subida do banco.
+
+### Como rodar e verificar
+
+```bash
+docker compose up -d --wait        # sobe o PostgreSQL 17 já com o esquema
+docker compose exec -T db psql -U oficina -d oficina < postgresql/verifica_ddl.sql
+docker compose down -v             # apaga os dados; a próxima subida recarrega os scripts
+```
+
+Conexão para um cliente SQL (DBeaver, psql): `localhost:5432`, banco `oficina`, usuário `oficina`, senha `oficina_pwd`.
+Senha de laboratório: em produção ela ficaria em variável de ambiente, fora do Git.
+
+O `verifica_ddl.sql` faz três checagens: lista todas as constraints com a definição, mostra as que fogem da convenção de nomes e mostra as FKs sem `ON DELETE` explícito. As duas últimas devem retornar 0 linhas.
+
+> Print do resultado: `docs/prints/verifica_ddl.png` *(inserir após executar)*
+
+### Convenção de nomes
+
+Todas as 42 constraints têm nome explícito:
+
+| Prefixo | Tipo | Quantidade |
+|---|---|---|
+| `pk_` | PRIMARY KEY | 8 |
+| `uk_` | UNIQUE | 8 |
+| `fk_` | FOREIGN KEY | 7 |
+| `ck_` | CHECK | 19 |
+
+### ON DELETE de cada FK
+
+| FK | ON DELETE | Por quê |
+|---|---|---|
+| `veiculo.id_cliente` → cliente | RESTRICT | Não se apaga cliente que tem veículo cadastrado |
+| `ordem_servico.id_veiculo` → veiculo | RESTRICT | Preserva o histórico de atendimentos e a garantia (RN-01) |
+| `ordem_servico.id_mecanico` → mecanico | RESTRICT | Preserva o histórico; o mecânico é desativado (`ativo = FALSE`), não apagado |
+| `item_servico.id_os` → ordem_servico | CASCADE | O item não existe sem a OS (parte da OS) |
+| `item_servico.id_servico` → servico | RESTRICT | Serviço já executado não pode sair do catálogo |
+| `item_peca.id_os` → ordem_servico | CASCADE | O item não existe sem a OS (parte da OS) |
+| `item_peca.id_peca` → peca | RESTRICT | Peça já usada não pode sair do catálogo |
+
+A regra geral é bloquear a exclusão de quem tem histórico (RESTRICT) e propagar só para os itens que fazem parte de uma OS (CASCADE). Na operação normal a OS não é apagada, e sim cancelada (status `X`).
+
+### Tipos de dados
+
+| Uso | Tipo | Justificativa |
+|---|---|---|
+| Chaves primárias | `INTEGER GENERATED BY DEFAULT AS IDENTITY` | Chave artificial curta e estável nas FKs; o dado natural (CPF, placa, código) fica protegido por `UNIQUE` |
+| Dinheiro | `NUMERIC(10,2)` | Exato; `FLOAT` acumularia erro de arredondamento |
+| Datas | `DATE` | Todas as regras são em dias (garantia, conclusão) |
+| Status da OS | `CHAR(1)` com `CHECK` | Domínio fechado de 4 valores: A, E, C, X |
+| Ativo do mecânico | `BOOLEAN` | Estado binário |
+| CPF | `VARCHAR(11)` | Só dígitos, validado por regex |
+| Placa | `VARCHAR(7)` | Sem hífen; aceita o padrão antigo e o Mercosul |
+
+### CHECKs de domínio
+
+| Constraint | Regra garantida |
+|---|---|
+| `ck_cliente_cpf`, `ck_mecanico_cpf` | CPF com exatamente 11 dígitos |
+| `ck_cliente_email` | E-mail com formato mínimo `x@y` |
+| `ck_veiculo_placa` | Placa `ABC1234` ou `ABC1D23` |
+| `ck_veiculo_ano`, `ck_veiculo_km` | Ano entre 1900 e 2100; km não negativo |
+| `ck_servico_valor`, `ck_servico_garantia` | Valor e garantia não negativos (padrão 90 dias, RN-01) |
+| `ck_peca_preco`, `ck_peca_minimo` | Preço e estoque mínimo não negativos |
+| `ck_peca_estoque` | **RN-02:** o saldo nunca fica negativo |
+| `ck_os_status` | Status somente A, E, C ou X |
+| `ck_os_km`, `ck_os_valor` | km de entrada e valor total não negativos |
+| `ck_os_datas` | Conclusão não pode ser anterior à abertura |
+| `ck_os_conclusao` | Só a OS concluída (`C`) tem data de conclusão |
+| `ck_item_servico_valor` | Valor cobrado não negativo (0,00 vale para retorno em garantia) |
+| `ck_item_peca_qtd`, `ck_item_peca_preco` | Quantidade maior que zero; preço não negativo |
+
+### UNIQUE
+
+`cpf` e `email` em cliente, `cpf` em mecânico, `placa` em veículo, `nome` em serviço e `codigo` em peça, mais as UKs compostas `(id_os, id_servico)` e `(id_os, id_peca)`, que impedem o mesmo serviço ou peça duas vezes na mesma OS. Para usar mais de uma unidade de uma peça, aumenta-se a `quantidade`.
+
+### Decisões
+
+| Decisão | Justificativa |
+|---|---|
+| Índices das FKs fora do DDL | Ficam em `04_indices.sql`, para medir o `EXPLAIN` antes e depois (critério 5). As UKs compostas já indexam `id_os` nas duas tabelas de item |
+| `DROP TABLE IF EXISTS` no topo | Permite rodar o script de novo em desenvolvimento; no Docker o banco já sobe vazio |
+| Regras de negócio com lógica de procedimento ficam em outro arquivo | O DDL só guarda o que é restrição de dado. RN-01, RN-03, RN-04 e RN-05 entram nas procedures e no trigger (`procedures/procedures.sql`, carregado depois do seed), e o `ck_peca_estoque` é a defesa final da RN-02 |
+| Sem `COMMIT` explícito | O script roda dentro da inicialização do contêiner; nas procedures, quem chama decide a transação |
+
+## Dados de exemplo e consultas
+
+Scripts: `postgresql/02_inserts.sql` (dados) e `postgresql/03_consultas.sql` (10 consultas).
+
+```bash
+docker compose up -d --wait                                                   # DDL + dados
+docker compose exec -T db psql -U oficina -d oficina < postgresql/03_consultas.sql
+```
+
+### Dados de exemplo
+
+| Tabela | Linhas | Observação |
+|---|---|---|
+| cliente | 8 | Um deles (Marcos) tem 5 OS concluídas, o limite da RN-04 |
+| veiculo | 10 | |
+| mecanico | 4 | Um inativo (Paulo Henrique), com OS antiga no histórico |
+| servico | 8 | Garantia de 90 dias (padrão da RN-01) |
+| peca | 12 | Duas abaixo do estoque mínimo (RN-02) |
+| ordem_servico | 17 | 12 concluídas, 3 em execução, 1 aberta e 1 cancelada |
+| item_servico | 21 | A OS 7 é um retorno em garantia (valor 0,00) |
+| item_peca | 22 | |
+
+As datas são relativas a `CURRENT_DATE`, então os resultados abaixo não mudam com o dia da execução (só `dias_restantes` da Q03 e as próprias datas exibidas).
+O seed carrega antes das procedures e do trigger: o saldo de `peca.estoque_atual` já é o saldo depois das OS, e o trigger de estoque não dispara sobre a carga.
+
+### As 10 consultas
+
+| # | Tipo | Regra | O que responde |
+|---|---|---|---|
+| Q01 | JOIN (4 tabelas) | — | OS concluídas com cliente, veículo e mecânico |
+| Q02 | LEFT JOIN + agregação | RN-02 | Peças abaixo do estoque mínimo e quanto está em OS em execução |
+| Q03 | JOIN (5 tabelas) | RN-01 | Garantias vigentes hoje e dias restantes |
+| Q04 | Agregação | — | OS concluídas, faturamento e ticket médio por mecânico |
+| Q05 | Agregação com HAVING | RN-01 | Serviços mais executados, receita e retornos em garantia |
+| Q06 | Window: `RANK()` | — | Ranking de clientes por valor gasto |
+| Q07 | Window: `SUM() OVER` acumulado | — | Faturamento acumulado de cada mecânico |
+| Q08 | Window: `LAG()` | — | Dias e km desde a visita anterior de cada veículo |
+| Q09 | Agregação com CTE | RN-04 | Clientes elegíveis ao desconto de 10% |
+| Q10 | Agregação com LEFT JOIN | RN-03 | OS em execução e vagas restantes por mecânico |
+
+A rubrica pede no mínimo 2 de cada tipo: há 3 consultas com JOIN (Q01 a Q03), 3 com window function (Q06 a Q08) e 5 com agregação (Q02, Q04, Q05, Q09 e Q10).
+
+### Resultados esperados
+
+**Q02** — peças abaixo do mínimo
+
+| codigo | estoque_atual | estoque_minimo | faltam_para_o_minimo | qtd_em_os_em_execucao |
+|---|---|---|---|---|
+| AM-DIA01 | 2 | 4 | 2 | 2 |
+| CD-KIT01 | 3 | 4 | 1 | 1 |
+
+**Q04** — por mecânico
+
+| nome | ativo | total_os | concluidas | faturamento | ticket_medio |
+|---|---|---|---|---|---|
+| Tiago Fernandes | t | 6 | 4 | 2649.00 | 662.25 |
+| Roberto Silva | t | 7 | 5 | 1732.80 | 346.56 |
+| Sérgio Lima | t | 3 | 2 | 990.90 | 495.45 |
+| Paulo Henrique | f | 1 | 1 | 701.90 | 701.90 |
+
+**Q05** — serviços com pelo menos 2 execuções
+
+| servico | vezes | receita_mao_obra | retornos_em_garantia |
+|---|---|---|---|
+| Troca de pastilhas de freio | 4 | 540.00 | 1 |
+| Alinhamento e balanceamento | 3 | 450.00 | 0 |
+| Diagnóstico eletrônico | 3 | 420.00 | 0 |
+| Troca de óleo e filtro | 3 | 360.00 | 0 |
+| Troca de correia dentada | 2 | 900.00 | 0 |
+| Revisão completa | 2 | 760.00 | 0 |
+| Troca de amortecedores | 2 | 640.00 | 0 |
+
+**Q06** — ranking de clientes
+
+| nome | os_concluidas | total_gasto | posicao |
+|---|---|---|---|
+| Marcos Vinícius Teixeira | 5 | 2860.80 | 1 |
+| Fernanda Lopes | 1 | 890.00 | 2 |
+| Carlos Eduardo Menezes | 3 | 715.00 | 3 |
+| Ricardo Almeida | 1 | 701.90 | 4 |
+| Anderson Rocha | 1 | 465.00 | 5 |
+| Juliana Prado | 1 | 441.90 | 6 |
+
+**Q09** — fidelidade (RN-04)
+
+| nome | qtd_concluidas | desconto_mao_obra | faltam_para_o_desconto |
+|---|---|---|---|
+| Marcos Vinícius Teixeira | 5 | 10% | 0 |
+| Carlos Eduardo Menezes | 3 | 0% | 2 |
+| Anderson Rocha, Fernanda Lopes, Juliana Prado, Ricardo Almeida | 1 | 0% | 4 |
+
+**Q10** — carga dos mecânicos ativos (RN-03)
+
+| nome | os_em_execucao | vagas_restantes |
+|---|---|---|
+| Roberto Silva | 2 | 1 |
+| Tiago Fernandes | 1 | 2 |
+| Sérgio Lima | 0 | 3 |
+
+**Conferências rápidas das demais**
+- **Q01:** 12 linhas, a mais recente é a OS 12 (R$ 140,00) e a OS 7 aparece com R$ 0,00 (retorno em garantia).
+- **Q03:** lista os serviços concluídos há menos de 90 dias; a OS 7 (R$ 0,00) aparece porque a garantia dela também conta.
+- **Q07:** o acumulado final de cada mecânico bate com o faturamento da Q04 (Tiago 2649.00, Roberto 1732.80, Sérgio 990.90 e Paulo 701.90).
+- **Q08:** os `dias_desde_anterior` são 60 (Argo), 12 (Gol), 149 (Ka), 25, 50 (Civic) e 40 (HB20), todos com `km_desde_anterior` positivo.
+
+### Como foi conferido
+
+A lógica das consultas foi testada com os mesmos dados em outro motor (SQLite), e os valores acima vêm dessa execução. A execução no PostgreSQL deve repetir esses resultados; se algum for diferente, a diferença merece investigação, e não ajuste da tabela.
+
+> Prints das consultas: `docs/prints/` *(inserir após executar)*
+
+## Procedures e trigger (PL/pgSQL)
+
+Scripts: `postgresql/procedures/procedures.sql` (objetos) e `postgresql/procedures/testes_procedures.sql` (testes).
+O compose carrega o `procedures.sql` na subida, depois do seed, para que o trigger de estoque não dispare sobre os dados de exemplo.
+
+### Objetos
+
+| Objeto | Tipo | Regra | O que faz |
+|---|---|---|---|
+| `trg_item_peca_estoque` / `fn_item_peca_estoque` | **Trigger** (AFTER INSERT, UPDATE, DELETE em `item_peca`) | RN-02 | Baixa ou repõe o estoque; bloqueia com `BL002` se faltar saldo; só aceita mudança em OS aberta ou em execução; avisa quando o saldo fica abaixo do mínimo |
+| `sp_abrir_os` | Procedure | — | Abre a OS (status A); valida veículo, mecânico ativo, quilometragem e se o veículo já tem OS em andamento |
+| `sp_adicionar_servico` | Procedure | RN-01, RN-04 | Lança o serviço; cobra 0,00 se houver garantia vigente no mesmo veículo; aplica 10% a cliente com 5 ou mais OS concluídas |
+| `sp_adicionar_peca` | Procedure | RN-02 | Lança a peça pelo preço do catálogo; o trigger baixa o estoque |
+| `sp_iniciar_os` | Procedure | RN-03 | A → E; bloqueia se o mecânico já tem 3 OS em execução |
+| `sp_concluir_os` | Procedure | RN-05 | E → C; exige pelo menos 1 serviço; fecha a garantia (hoje + `garantia_dias`) e devolve o valor total |
+| `sp_cancelar_os` | Procedure | RN-05 | A ou E → X; devolve as peças ao estoque; valor total 0,00 |
+| `fn_recalcula_total` | Função | — | Soma serviços e peças e grava em `ordem_servico.valor_total` |
+
+O mínimo da rubrica é 2 procedures e 1 trigger. Há 6 procedures porque as regras RN-01 a RN-05 precisam de um lugar para viver, e a aplicação em Python usa todas.
+
+### Ciclo de vida da OS
+
+```
+sp_abrir_os ──► A ──sp_iniciar_os──► E ──sp_concluir_os──► C
+                │                    │
+                └──── sp_cancelar_os ┴──► X
+```
+Serviços e peças entram em A ou E (`sp_adicionar_servico`, `sp_adicionar_peca`).
+
+### Tratamento de erros
+
+| SQLSTATE | Significado | Exemplos |
+|---|---|---|
+| `BL001` | Regra de negócio violada | km menor que a atual, mecânico inativo, 4ª OS em execução, OS sem serviço, serviço repetido |
+| `BL002` | Estoque insuficiente | Lançar peça com saldo menor que a quantidade |
+
+- Cada validação usa `RAISE EXCEPTION ... USING ERRCODE`, com mensagem em português que a aplicação pode mostrar ao usuário.
+- `unique_violation` é capturado em `EXCEPTION` e convertido em `BL001` (serviço ou peça já lançados na OS).
+- O `CHECK ck_peca_estoque` continua como defesa final se alguém alterar o estoque direto.
+- Em Python, o erro chega com o código no atributo `sqlstate` (psycopg), e a aplicação decide entre mostrar a mensagem (`BL001`, `BL002`) ou tratar como erro técnico.
+
+### Decisões
+
+| Decisão | Justificativa |
+|---|---|
+| Estoque em trigger, não em procedure | Vale para qualquer caminho de escrita (procedure, SQL direto ou aplicação) |
+| `SELECT ... FOR UPDATE` na OS e no mecânico | Duas operações simultâneas não furam a RN-03 nem alteram a mesma OS ao mesmo tempo |
+| Garantia comparada com a data de abertura da OS | O retorno vale se a garantia estava vigente quando o cliente voltou |
+| Cancelar mantém os itens | Preserva o histórico; a reposição de estoque é feita pela procedure, e o trigger não repõe de novo em OS cancelada |
+| `INOUT` para devolver id, valor cobrado e total | A aplicação lê o resultado da própria chamada, sem consultar de novo |
+
+### Como testar
+
+```bash
+# pgAdmin: Query Tool no banco "oficina", abrir procedures/testes_procedures.sql e executar o arquivo inteiro.
+# Resultado na aba "Messages". Terminal:
+docker compose cp postgresql/procedures/testes_procedures.sql db:/tmp/t.sql
+docker compose exec db psql -U oficina -d oficina -f /tmp/t.sql
+```
+
+São 25 testes (T01 a T25) que cobrem cada regra, cada erro de negócio, o trigger e o `CHECK`. Todo o efeito dos testes no banco é desfeito no final (sub-bloco com exceção proposital), então o script pode ser repetido. O resumo final deve dizer **0 teste(s) com falha**.
+
+> Print do resultado: `docs/prints/testes_procedures.png` *(inserir após executar)*
+
+## Índices e EXPLAIN *(em desenvolvimento)*
+
+Critério 5: 3 índices nas FKs, com o plano (`EXPLAIN ANALYZE`) antes e depois e os tempos medidos. Arquivo previsto: `postgresql/04_indices.sql`.
+
+## Aplicação em Python *(em desenvolvimento)*
+
+Critério 6: aplicação que se conecta ao PostgreSQL, chama as procedures e trata os erros de negócio (`BL001` e `BL002`). Pasta prevista: `app/`.
+
+## Prints
+
+Capturas de tela em `docs/prints/` *(inserir após executar)*:
+- `verifica_ddl.png`: conferência das constraints;
+- consultas Q01 a Q10;
+- `testes_procedures.png`: resultado dos testes das procedures.
+
+## Registro de uso de IA *(rascunho: o grupo deve revisar e completar)*
+
+- **Ferramenta:** Claude (Anthropic).
+- **Uso:** apoio na modelagem (DER em PlantUML e Mermaid), no DDL, nos dados de exemplo, nas 10 consultas, nas procedures, no trigger e nos testes, no `docker-compose.yml` e nos textos do README, tomando como base o projeto exemplo DespensaViva.
+- **Verificação feita pelo grupo:** os scripts foram executados no PostgreSQL em Docker, com consulta pelo pgAdmin; o DDL e as 10 consultas rodaram sem erro e os resultados foram comparados com os valores esperados. *(Completar: resultado dos testes das procedures e demais conferências.)*
+- **Limite da IA:** a IA não executou o PostgreSQL; a lógica das consultas foi conferida em outro motor (SQLite) e o restante por leitura, então a execução real ficou com o grupo.
+- **Erros encontrados e corrigidos durante o trabalho:** pasta `postgres` em vez de `postgresql` (o compose não achava os scripts); tamanho da placa diferente entre DER (8) e DDL (7); referência desatualizada de arquivo nos READMEs; `<` não funciona no PowerShell.
+- **Mudança de tema:** o grupo trocou de Biblioteca para Oficina Mecânica, tema aprovado pelo professor no checkpoint 1.
+- **Responsabilidade do grupo:** entender e conseguir explicar cada regra, consulta e procedure na defesa oral.
