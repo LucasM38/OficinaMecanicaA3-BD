@@ -1,0 +1,107 @@
+@startuml oficina
+' DER - Oficina Mecanica (notacao Crow's Foot, cardinalidades (min,max) nos rotulos)
+hide circle
+skinparam linetype ortho
+skinparam shadowing false
+skinparam entity {
+  BackgroundColor #FFFFFF
+  BorderColor #1F3A5F
+}
+title Oficina Mecanica - DER
+
+entity "CLIENTE" as cliente {
+  * id_cliente : INTEGER <<PK>>
+  --
+  * cpf : VARCHAR(11) <<UK>>
+  * nome : VARCHAR(200)
+  * telefone : VARCHAR(20)
+  * email : VARCHAR(150) <<UK>>
+}
+
+entity "VEICULO" as veiculo {
+  * id_veiculo : INTEGER <<PK>>
+  --
+  * id_cliente : INTEGER <<FK>>
+  * placa : VARCHAR(8) <<UK>>
+  * marca : VARCHAR(60)
+  * modelo : VARCHAR(80)
+  * ano : SMALLINT
+  * km_atual : INTEGER
+}
+
+entity "MECANICO" as mecanico {
+  * id_mecanico : INTEGER <<PK>>
+  --
+  * cpf : VARCHAR(11) <<UK>>
+  * nome : VARCHAR(200)
+  * especialidade : VARCHAR(100)
+  * ativo : BOOLEAN
+}
+
+entity "SERVICO" as servico {
+  * id_servico : INTEGER <<PK>>
+  --
+  * nome : VARCHAR(120) <<UK>>
+  * valor_mao_obra : NUMERIC(10,2)
+  * garantia_dias : INTEGER
+}
+
+entity "PECA" as peca {
+  * id_peca : INTEGER <<PK>>
+  --
+  * codigo : VARCHAR(30) <<UK>>
+  * descricao : VARCHAR(150)
+  * preco_venda : NUMERIC(10,2)
+  * estoque_atual : INTEGER
+  * estoque_minimo : INTEGER
+}
+
+entity "ORDEM_SERVICO" as os {
+  * id_os : INTEGER <<PK>>
+  --
+  * id_veiculo : INTEGER <<FK>>
+  * id_mecanico : INTEGER <<FK>>
+  * data_abertura : DATE
+  data_conclusao : DATE
+  * km_entrada : INTEGER
+  * status : CHAR(1)  ' A=Aberta, E=Em execucao, C=Concluida, X=Cancelada
+  * valor_total : NUMERIC(10,2)
+}
+
+entity "ITEM_SERVICO" as item_servico {
+  * id_item_servico : INTEGER <<PK>>
+  --
+  * id_os : INTEGER <<FK>> <<UK>>
+  * id_servico : INTEGER <<FK>> <<UK>>
+  * valor_cobrado : NUMERIC(10,2)
+  garantia_ate : DATE
+}
+
+entity "ITEM_PECA" as item_peca {
+  * id_item_peca : INTEGER <<PK>>
+  --
+  * id_os : INTEGER <<FK>> <<UK>>
+  * id_peca : INTEGER <<FK>> <<UK>>
+  * quantidade : INTEGER
+  * preco_unitario : NUMERIC(10,2)
+}
+
+cliente ||--o{ veiculo : "possui\n(1,1) - (0,N)"
+veiculo ||--o{ os : "recebe\n(1,1) - (0,N)"
+mecanico ||--o{ os : "responsavel por\n(1,1) - (0,N)"
+os ||--o{ item_servico : "executa\n(1,1) - (0,N)"
+servico ||--o{ item_servico : "e executado em\n(1,1) - (0,N)"
+os ||--o{ item_peca : "consome\n(1,1) - (0,N)"
+peca ||--o{ item_peca : "e usada em\n(1,1) - (0,N)"
+
+note bottom of item_servico
+  Entidade associativa do N:M
+  ORDEM_SERVICO x SERVICO
+  (UK composta id_os + id_servico)
+end note
+note bottom of item_peca
+  Entidade associativa do N:M
+  ORDEM_SERVICO x PECA
+  (UK composta id_os + id_peca)
+end note
+@enduml

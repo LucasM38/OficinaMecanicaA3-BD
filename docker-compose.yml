@@ -1,0 +1,40 @@
+# Sobe o banco já com o esquema:  docker compose up -d --wait
+# Recriar do zero:                docker compose down -v && docker compose up -d --wait
+services:
+  db:
+    image: postgres:17
+    container_name: oficina_db
+    environment:
+      POSTGRES_DB: oficina
+      POSTGRES_USER: oficina
+      POSTGRES_PASSWORD: oficina_pwd      # senha de laboratório; em produção, variável de ambiente fora do Git
+    ports:
+      - "${PG_PORT:-5432}:5432"
+    volumes:
+      # Os scripts rodam em ordem alfabética na primeira subida. Novos arquivos entram aqui nas próximas etapas.
+      - ./postgresql/01_ddl.sql:/docker-entrypoint-initdb.d/01_ddl.sql:ro
+      - ./postgresql/02_inserts.sql:/docker-entrypoint-initdb.d/02_inserts.sql:ro
+      - ./postgresql/procedures/procedures.sql:/docker-entrypoint-initdb.d/03_procedures.sql:ro   # depois do seed
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U oficina -d oficina"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  # pgAdmin no navegador (só para o grupo consultar o banco; a aplicação não depende dele)
+  # Abra http://localhost:5050 (não é pgadmin4.localhost). Senha do banco ao conectar: oficina_pwd
+  pgadmin:
+    image: dpage/pgadmin4:latest
+    container_name: oficina_pgadmin
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      PGADMIN_DEFAULT_EMAIL: admin@oficina.com
+      PGADMIN_DEFAULT_PASSWORD: admin123
+      PGADMIN_CONFIG_SERVER_MODE: "False"                  # abre direto, sem tela de login
+      PGADMIN_CONFIG_MASTER_PASSWORD_REQUIRED: "False"
+    ports:
+      - "${PGADMIN_PORT:-5050}:80"
+    volumes:
+      - ./pgadmin/servers.json:/pgadmin4/servers.json:ro   # já deixa o servidor "oficina" cadastrado

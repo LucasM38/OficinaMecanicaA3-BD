@@ -1,0 +1,70 @@
+erDiagram
+    CLIENTE ||--o{ VEICULO : "possui (1,1)-(0,N)"
+    VEICULO ||--o{ ORDEM_SERVICO : "recebe (1,1)-(0,N)"
+    MECANICO ||--o{ ORDEM_SERVICO : "responsavel por (1,1)-(0,N)"
+    ORDEM_SERVICO ||--o{ ITEM_SERVICO : "executa (1,1)-(0,N)"
+    SERVICO ||--o{ ITEM_SERVICO : "e executado em (1,1)-(0,N)"
+    ORDEM_SERVICO ||--o{ ITEM_PECA : "consome (1,1)-(0,N)"
+    PECA ||--o{ ITEM_PECA : "e usada em (1,1)-(0,N)"
+
+    CLIENTE {
+        int id_cliente PK
+        varchar cpf UK
+        varchar nome
+        varchar telefone
+        varchar email UK
+    }
+    VEICULO {
+        int id_veiculo PK
+        int id_cliente FK
+        varchar placa UK
+        varchar marca
+        varchar modelo
+        smallint ano
+        int km_atual
+    }
+    MECANICO {
+        int id_mecanico PK
+        varchar cpf UK
+        varchar nome
+        varchar especialidade
+        boolean ativo
+    }
+    SERVICO {
+        int id_servico PK
+        varchar nome UK
+        numeric valor_mao_obra
+        int garantia_dias
+    }
+    PECA {
+        int id_peca PK
+        varchar codigo UK
+        varchar descricao
+        numeric preco_venda
+        int estoque_atual
+        int estoque_minimo
+    }
+    ORDEM_SERVICO {
+        int id_os PK
+        int id_veiculo FK
+        int id_mecanico FK
+        date data_abertura
+        date data_conclusao
+        int km_entrada
+        char status "A, E, C ou X"
+        numeric valor_total
+    }
+    ITEM_SERVICO {
+        int id_item_servico PK
+        int id_os FK, UK
+        int id_servico FK, UK
+        numeric valor_cobrado
+        date garantia_ate
+    }
+    ITEM_PECA {
+        int id_item_peca PK
+        int id_os FK, UK
+        int id_peca FK, UK
+        int quantidade
+        numeric preco_unitario
+    }
