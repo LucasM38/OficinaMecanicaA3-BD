@@ -181,7 +181,7 @@ docker compose down -v             # apaga os dados; a próxima subida recarrega
 ```
 
 Conexão para um cliente SQL (DBeaver, psql): `localhost:5432`, banco `oficina`, usuário `oficina`, senha `oficina_pwd`.
-Senha de laboratório: em produção ela ficaria em variável de ambiente, fora do Git.
+
 
 O `verifica_ddl.sql` faz três checagens: lista todas as constraints com a definição, mostra as que fogem da convenção de nomes e mostra as FKs sem `ON DELETE` explícito. As duas últimas devem retornar 0 linhas.
 
