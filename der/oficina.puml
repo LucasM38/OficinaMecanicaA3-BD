@@ -22,7 +22,7 @@ entity "VEICULO" as veiculo {
   * id_veiculo : INTEGER <<PK>>
   --
   * id_cliente : INTEGER <<FK>>
-  * placa : VARCHAR(8) <<UK>>
+  * placa : VARCHAR(7) <<UK>>
   * marca : VARCHAR(60)
   * modelo : VARCHAR(80)
   * ano : SMALLINT
