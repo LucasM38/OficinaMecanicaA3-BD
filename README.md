@@ -54,7 +54,7 @@ No Mac, Linux ou Git Bash: `docker compose exec -T db psql -U oficina -d oficina
 
 ![DER da Oficina Mecânica](der/oficina.png)
 
-Fonte do diagrama: `der/oficina.puml` (PlantUML). A mesma modelagem em Mermaid está em `der/oficina.mmd` e abaixo (o GitHub renderiza).
+Fonte do diagrama: `der/oficina.puml` (PlantUML). A mesma modelagem em Mermaid está em `der/oficina.mmd` e abaixo.
 
 ```mermaid
 erDiagram
