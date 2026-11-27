@@ -82,5 +82,5 @@ A regra geral é bloquear a exclusão de quem tem histórico (RESTRICT) e propag
 |---|---|
 | Índices das FKs fora do DDL | Ficam em `04_indices.sql`, para medir o `EXPLAIN` antes e depois (critério 5). As UKs compostas já indexam `id_os` nas duas tabelas de item |
 | `DROP TABLE IF EXISTS` no topo | Permite rodar o script de novo em desenvolvimento; no Docker o banco já sobe vazio |
-| Regras de negócio com lógica de procedimento ficam em outro arquivo | O DDL só guarda o que é restrição de dado. RN-01, RN-03, RN-04 e RN-05 entram nas procedures e no trigger (`02_procedures.sql`), e o `ck_peca_estoque` é a defesa final da RN-02 |
+| Regras de negócio com lógica de procedimento ficam em outro arquivo | O DDL só guarda o que é restrição de dado. RN-01, RN-03, RN-04 e RN-05 entram nas procedures e no trigger (`procedures/procedures.sql`, carregado depois do seed), e o `ck_peca_estoque` é a defesa final da RN-02 |
 | Sem `COMMIT` explícito | O script roda dentro da inicialização do contêiner; nas procedures, quem chama decide a transação |
