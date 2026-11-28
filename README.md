@@ -185,7 +185,19 @@ Conexão para um cliente SQL (DBeaver, psql): `localhost:5432`, banco `oficina`,
 
 O `verifica_ddl.sql` faz três checagens: lista todas as constraints com a definição, mostra as que fogem da convenção de nomes e mostra as FKs sem `ON DELETE` explícito. As duas últimas devem retornar 0 linhas.
 
-> Print do resultado: `docs/prints/verifica_ddl.png` *(inserir após executar)*
+Resultado da execução no pgAdmin (banco `oficina`):
+
+1. Lista das constraints: **42 linhas** (8 PK, 8 UK, 7 FK, 19 CK).
+
+   ![verifica_ddl, consulta 1: 42 constraints](docs/prints/verifica_ddl_print1.png)
+
+2. Constraints fora da convenção de nomes: **0 linhas**.
+
+   ![verifica_ddl, consulta 2: 0 linhas](docs/prints/verifica_ddl_print2.png)
+
+3. FKs sem `ON DELETE` explícito: **0 linhas**.
+
+   ![verifica_ddl, consulta 3: 0 linhas](docs/prints/verifica_ddl_print3.png)
 
 ### Convenção de nomes
 
@@ -441,7 +453,7 @@ Critério 6: aplicação que se conecta ao PostgreSQL, chama as procedures e tra
 ## Prints
 
 Capturas de tela em `docs/prints/` *(inserir após executar)*:
-- `verifica_ddl.png`: conferência das constraints;
+- `verifica_ddl_print1.png` a `verifica_ddl_print3.png`: conferência das constraints (já incluídos na seção DDL);
 - consultas Q01 a Q10;
 - `testes_procedures.png`: resultado dos testes das procedures.
 
