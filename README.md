@@ -376,7 +376,47 @@ A rubrica pede no mínimo 2 de cada tipo: há 3 consultas com JOIN (Q01 a Q03), 
 
 A lógica das consultas foi testada com os mesmos dados em outro motor (SQLite), e os valores acima vêm dessa execução. A execução no PostgreSQL deve repetir esses resultados; se algum for diferente, a diferença merece investigação, e não ajuste da tabela.
 
-> Prints das consultas: `docs/prints/` *(inserir após executar)*
+Resultados no pgAdmin, conferidos com a tabela de resultados esperados:
+
+**Q01** — 12 linhas; a OS 12 vem primeiro e a OS 7 aparece com R$ 0,00 (retorno em garantia)
+
+![Q01](docs/prints/consultas/consultaQ01.png)
+
+**Q02** — 2 peças abaixo do mínimo: AM-DIA01 e CD-KIT01
+
+![Q02](docs/prints/consultas/consultaQ02.png)
+
+**Q03** — 11 garantias vigentes (os `dias_restantes` mudam com o dia da execução)
+
+![Q03](docs/prints/consultas/consultaQ03.png)
+
+**Q04** — 4 mecânicos; Tiago 2649.00, Roberto 1732.80, Sérgio 990.90 e Paulo 701.90
+
+![Q04](docs/prints/consultas/consultaQ04.png)
+
+**Q05** — 7 serviços com 2 ou mais execuções; 1 retorno em garantia nas pastilhas de freio
+
+![Q05](docs/prints/consultas/consultaQ05.png)
+
+**Q06** — 6 clientes; Marcos Vinícius Teixeira em 1º, com 2860.80
+
+![Q06](docs/prints/consultas/consultaQ06.png)
+
+**Q07** — 12 linhas; o acumulado final de cada mecânico bate com a Q04
+
+![Q07](docs/prints/consultas/consultaQ07.png)
+
+**Q08** — 16 linhas; `dias_desde_anterior` de 60, 12, 149, 25, 50 e 40
+
+![Q08](docs/prints/consultas/consultaQ08.png)
+
+**Q09** — Marcos é o único com 5 OS concluídas e 10% de desconto
+
+![Q09](docs/prints/consultas/consultaQ09.png)
+
+**Q10** — Roberto com 2 OS em execução (1 vaga), Tiago com 1 e Sérgio com 0
+
+![Q10](docs/prints/consultas/consultaQ10.png)
 
 ## Procedures e trigger (PL/pgSQL)
 
@@ -440,7 +480,9 @@ docker compose exec db psql -U oficina -d oficina -f /tmp/t.sql
 
 São 25 testes (T01 a T25) que cobrem cada regra, cada erro de negócio, o trigger e o `CHECK`. Todo o efeito dos testes no banco é desfeito no final (sub-bloco com exceção proposital), então o script pode ser repetido. O resumo final deve dizer **0 teste(s) com falha**.
 
-> Print do resultado: `docs/prints/testes_procedures.png` *(inserir após executar)*
+Resultado da execução no pgAdmin (aba Messages): **25 testes `OK` e 0 com falha**.
+
+![Resultado dos testes das procedures](docs/prints/testes_procedures.png)
 
 ## Índices e EXPLAIN *(em desenvolvimento)*
 
@@ -452,16 +494,16 @@ Critério 6: aplicação que se conecta ao PostgreSQL, chama as procedures e tra
 
 ## Prints
 
-Capturas de tela em `docs/prints/` *(inserir após executar)*:
-- `verifica_ddl_print1.png` a `verifica_ddl_print3.png`: conferência das constraints (já incluídos na seção DDL);
-- consultas Q01 a Q10;
-- `testes_procedures.png`: resultado dos testes das procedures.
+Capturas de tela em `docs/prints/`, já inseridas nas seções correspondentes:
+- `verifica_ddl_print1.png` a `verifica_ddl_print3.png`: conferência das constraints (seção DDL);
+- `consultas/consultaQ01.png` a `consultaQ10.png`: as 10 consultas (seção de consultas);
+- `testes_procedures.png`: resultado dos testes das procedures (seção de procedures).
 
 ## Registro de uso de IA *(rascunho: o grupo deve revisar e completar)*
 
 - **Ferramenta:** Claude (Anthropic).
 - **Uso:** apoio na modelagem (DER em PlantUML e Mermaid), no DDL, nos dados de exemplo, nas 10 consultas, nas procedures, no trigger e nos testes, no `docker-compose.yml` e nos textos do README, tomando como base o projeto exemplo DespensaViva.
-- **Verificação feita pelo grupo:** os scripts foram executados no PostgreSQL em Docker, com consulta pelo pgAdmin; o DDL e as 10 consultas rodaram sem erro e os resultados foram comparados com os valores esperados. *(Completar: resultado dos testes das procedures e demais conferências.)*
+- **Verificação feita pelo grupo:** os scripts foram executados no PostgreSQL em Docker, com consulta pelo pgAdmin; o DDL, as 10 consultas e os 25 testes das procedures rodaram sem erro, os resultados das consultas foram comparados com os valores esperados e o resumo dos testes deu 0 falhas (prints em `docs/prints/`).
 - **Limite da IA:** a IA não executou o PostgreSQL; a lógica das consultas foi conferida em outro motor (SQLite) e o restante por leitura, então a execução real ficou com o grupo.
 - **Erros encontrados e corrigidos durante o trabalho:** pasta `postgres` em vez de `postgresql` (o compose não achava os scripts); tamanho da placa diferente entre DER (8) e DDL (7); referência desatualizada de arquivo nos READMEs; `<` não funciona no PowerShell.
 - **Responsabilidade do grupo:** entender e conseguir explicar cada regra, consulta e procedure na defesa oral.
