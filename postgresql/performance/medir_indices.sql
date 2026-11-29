@@ -5,7 +5,8 @@
 -- (mesmas colunas, PK, UNIQUE e CHECK; sem os índices das FKs) e volume gerado:
 --   50 mil clientes, 100 mil veículos, 50 mecânicos e 300 mil ordens de serviço.
 --
--- COMO USAR (pgAdmin, Query Tool no banco "oficina"): rode UM BLOCO por vez (selecione e F5), na ordem.
+-- COMO USAR (pgAdmin, Query Tool no banco "oficina"): rode UM BLOCO por vez (selecione e F5), na ordem,
+-- sempre na MESMA aba. Para repetir a medição, volte ao BLOCO 0 (ele recria o schema perf do zero).
 -- Cada EXPLAIN: rode 3 vezes e copie o texto da aba Data Output da ÚLTIMA execução (cache aquecido),
 -- tanto no ANTES quanto no DEPOIS, para a comparação ser justa.
 -- Pelo terminal dá para rodar tudo de uma vez e copiar a saída:
@@ -20,10 +21,18 @@ SET max_parallel_workers_per_gather = 0;        -- plano sem paralelismo: compar
 DROP SCHEMA IF EXISTS perf CASCADE;
 CREATE SCHEMA perf;
 
-CREATE TABLE perf.cliente       (LIKE public.cliente       INCLUDING ALL);
-CREATE TABLE perf.veiculo       (LIKE public.veiculo       INCLUDING ALL);
-CREATE TABLE perf.mecanico      (LIKE public.mecanico      INCLUDING ALL);
-CREATE TABLE perf.ordem_servico (LIKE public.ordem_servico INCLUDING ALL);
+-- Atenção: INCLUDING ALL também copiaria os índices que já existem em public (inclusive os de 04_indices.sql),
+-- e o "antes" deixaria de ser "antes". Por isso copiamos só colunas, defaults, CHECKs e identity,
+-- e criamos à mão apenas PK e UNIQUE (que o PostgreSQL indexa sozinho).
+CREATE TABLE perf.cliente       (LIKE public.cliente       INCLUDING DEFAULTS INCLUDING CONSTRAINTS INCLUDING IDENTITY);
+CREATE TABLE perf.veiculo       (LIKE public.veiculo       INCLUDING DEFAULTS INCLUDING CONSTRAINTS INCLUDING IDENTITY);
+CREATE TABLE perf.mecanico      (LIKE public.mecanico      INCLUDING DEFAULTS INCLUDING CONSTRAINTS INCLUDING IDENTITY);
+CREATE TABLE perf.ordem_servico (LIKE public.ordem_servico INCLUDING DEFAULTS INCLUDING CONSTRAINTS INCLUDING IDENTITY);
+
+ALTER TABLE perf.cliente       ADD PRIMARY KEY (id_cliente),  ADD UNIQUE (cpf), ADD UNIQUE (email);
+ALTER TABLE perf.veiculo       ADD PRIMARY KEY (id_veiculo),  ADD UNIQUE (placa);
+ALTER TABLE perf.mecanico      ADD PRIMARY KEY (id_mecanico), ADD UNIQUE (cpf);
+ALTER TABLE perf.ordem_servico ADD PRIMARY KEY (id_os);
 
 INSERT INTO perf.cliente (id_cliente, cpf, nome, telefone, email)
 SELECT g, lpad(g::text, 11, '0'), 'Cliente ' || g, '(51) 90000-0000', 'c' || g || '@perf.com'
@@ -63,7 +72,13 @@ UNION ALL SELECT 'veiculo', count(*) FROM perf.veiculo
 UNION ALL SELECT 'mecanico', count(*) FROM perf.mecanico
 UNION ALL SELECT 'ordem_servico', count(*) FROM perf.ordem_servico;
 
+-- Conferência obrigatória antes de medir: no schema perf só pode haver índice de PK ou UNIQUE
+-- (nomes terminando em _pkey ou _key). Se aparecer idx_... ou ..._idx, o "antes" está contaminado: refaça o BLOCO 0.
+SELECT tablename, indexname FROM pg_indexes WHERE schemaname = 'perf' ORDER BY 1, 2;
+
 -- ---------- BLOCO 1: ANTES (sem índices nas FKs) ----------
+-- Rode UM EXPLAIN por vez (o pgAdmin mostra só o resultado da última consulta selecionada).
+-- O plano esperado aqui é "Seq Scan on ordem_servico" (e "Seq Scan on veiculo" na 1C).
 -- 1A: histórico/andamento do veículo (sp_abrir_os, RN-01)
 EXPLAIN (ANALYZE, BUFFERS)
 SELECT 1 FROM ordem_servico WHERE id_veiculo = 54321 AND status IN ('A','E');
