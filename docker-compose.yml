@@ -15,6 +15,7 @@ services:
       - ./postgresql/01_ddl.sql:/docker-entrypoint-initdb.d/01_ddl.sql:ro
       - ./postgresql/02_inserts.sql:/docker-entrypoint-initdb.d/02_inserts.sql:ro
       - ./postgresql/procedures/procedures.sql:/docker-entrypoint-initdb.d/03_procedures.sql:ro   # depois do seed
+      - ./postgresql/04_indices.sql:/docker-entrypoint-initdb.d/04_indices.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U oficina -d oficina"]
       interval: 5s
