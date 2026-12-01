@@ -24,39 +24,99 @@ No pgAdmin, rode um bloco por vez e copie o texto da aba Data Output.
 
 ### Resultados
 
-> **Preencher com a saída da SUA execução** (copie "Planning Time" e "Execution Time" de cada plano; não use números de outra máquina). O que se espera ver: `Seq Scan` antes e `Index Scan`, `Index Only Scan` ou `Bitmap Index Scan` depois.
+Tempos medidos pelo grupo no pgAdmin: `Execution Time` da **3ª execução** de cada `EXPLAIN (ANALYZE, BUFFERS)`, antes e depois de criar o índice (schema `perf`, 300 mil OS). Ganho = tempo antes ÷ tempo depois. Os tempos de centésimos de milissegundo variam um pouco entre rodadas; a ordem de grandeza não muda.
+
+Leitura de páginas em memória (`Buffers: shared hit`): 1A de 2206 para 6, 1B de 2206 para 4 e 1C de 3040 para 16.
 
 | Consulta | Índice | Plano antes | Tempo antes | Plano depois | Tempo depois | Ganho |
 |---|---|---|---|---|---|---|
-| 1A: OS do veículo 54321 | `idx_os_veiculo` | *(nó principal)* | ___ ms | *(nó principal)* | ___ ms | ___x |
-| 1B: OS em execução do mecânico 7 | `idx_os_mecanico_status` | *(nó principal)* | ___ ms | *(nó principal)* | ___ ms | ___x |
-| 1C: OS concluídas do cliente 12345 | `idx_veiculo_cliente` (+ `idx_os_veiculo`) | *(nó principal)* | ___ ms | *(nó principal)* | ___ ms | ___x |
+| 1A: OS do veículo 54321 | `idx_os_veiculo` | Seq Scan on ordem_servico | 23,958 ms | Index Scan using idx_os_veiculo | 0,030 ms | ≈ 799x |
+| 1B: OS em execução do mecânico 7 | `idx_os_mecanico_status` | Seq Scan on ordem_servico | 12,511 ms | Index Only Scan using idx_os_mecanico_status | 0,041 ms | ≈ 305x |
+| 1C: OS concluídas do cliente 12345 | `idx_veiculo_cliente` (+ `idx_os_veiculo`) | Hash Join com 2 Seq Scan | 42,123 ms | Nested Loop com 2 Index Scan | 0,049 ms | ≈ 860x |
 
-Plano completo de cada medição (cole o texto do EXPLAIN):
+Plano completo de cada medição (texto do `EXPLAIN (ANALYZE, BUFFERS)`, 3ª execução, cache quente):
 
 **1A antes**
 ```
-(colar aqui)
+Seq Scan on ordem_servico  (cost=0.00..6706.00 rows=1 width=4) (actual time=23.944..23.944 rows=0 loops=1)
+  Filter: ((status = ANY ('{A,E}'::bpchar[])) AND (id_veiculo = 54321))
+  Rows Removed by Filter: 300000
+  Buffers: shared hit=2206
+Planning Time: 0.069 ms
+Execution Time: 23.958 ms
 ```
 **1A depois**
 ```
-(colar aqui)
+Index Scan using idx_os_veiculo on ordem_servico  (cost=0.42..15.55 rows=1 width=4) (actual time=0.020..0.021 rows=0 loops=1)
+  Index Cond: (id_veiculo = 54321)
+  Filter: (status = ANY ('{A,E}'::bpchar[]))
+  Rows Removed by Filter: 3
+  Buffers: shared hit=6
+Planning Time: 0.066 ms
+Execution Time: 0.030 ms
 ```
 **1B antes**
 ```
-(colar aqui)
+Aggregate  (cost=6706.02..6706.03 rows=1 width=8) (actual time=12.493..12.494 rows=1 loops=1)
+  Buffers: shared hit=2206
+  ->  Seq Scan on ordem_servico  (cost=0.00..6706.00 rows=7 width=0) (actual time=2.110..12.486 rows=6 loops=1)
+        Filter: ((id_mecanico = 7) AND (status = 'E'::bpchar))
+        Rows Removed by Filter: 299994
+        Buffers: shared hit=2206
+Planning Time: 0.047 ms
+Execution Time: 12.511 ms
 ```
 **1B depois**
 ```
-(colar aqui)
+Aggregate  (cost=4.58..4.59 rows=1 width=8) (actual time=0.025..0.026 rows=1 loops=1)
+  Buffers: shared hit=4
+  ->  Index Only Scan using idx_os_mecanico_status on ordem_servico  (cost=0.42..4.56 rows=7 width=0) (actual time=0.020..0.021 rows=6 loops=1)
+        Index Cond: ((id_mecanico = 7) AND (status = 'E'::bpchar))
+        Heap Fetches: 0
+        Buffers: shared hit=4
+Planning Time: 0.071 ms
+Execution Time: 0.041 ms
 ```
 **1C antes**
 ```
-(colar aqui)
+Aggregate  (cost=8826.68..8826.69 rows=1 width=8) (actual time=42.100..42.102 rows=1 loops=1)
+  Buffers: shared hit=3040
+  ->  Hash Join  (cost=2084.03..8826.67 rows=6 width=0) (actual time=5.043..42.091 rows=6 loops=1)
+        Hash Cond: (o.id_veiculo = v.id_veiculo)
+        Buffers: shared hit=3040
+        ->  Seq Scan on ordem_servico o  (cost=0.00..5956.00 rows=299660 width=4) (actual time=0.007..23.682 rows=299700 loops=1)
+              Filter: (status = 'C'::bpchar)
+              Rows Removed by Filter: 300
+              Buffers: shared hit=2206
+        ->  Hash  (cost=2084.00..2084.00 rows=2 width=4) (actual time=3.433..3.434 rows=2 loops=1)
+              Buckets: 1024  Batches: 1  Memory Usage: 9kB
+              Buffers: shared hit=834
+              ->  Seq Scan on veiculo v  (cost=0.00..2084.00 rows=2 width=4) (actual time=0.469..3.428 rows=2 loops=1)
+                    Filter: (id_cliente = 12345)
+                    Rows Removed by Filter: 99998
+                    Buffers: shared hit=834
+Planning:
+  Buffers: shared hit=6
+Planning Time: 0.115 ms
+Execution Time: 42.123 ms
 ```
 **1C depois**
 ```
-(colar aqui)
+Aggregate  (cost=42.50..42.51 rows=1 width=8) (actual time=0.029..0.029 rows=1 loops=1)
+  Buffers: shared hit=16
+  ->  Nested Loop  (cost=0.71..42.48 rows=6 width=0) (actual time=0.015..0.026 rows=6 loops=1)
+        Buffers: shared hit=16
+        ->  Index Scan using idx_veiculo_cliente on veiculo v  (cost=0.29..11.32 rows=2 width=4) (actual time=0.007..0.009 rows=2 loops=1)
+              Index Cond: (id_cliente = 12345)
+              Buffers: shared hit=4
+        ->  Index Scan using idx_os_veiculo on ordem_servico o  (cost=0.42..15.55 rows=3 width=4) (actual time=0.005..0.007 rows=3 loops=2)
+              Index Cond: (id_veiculo = v.id_veiculo)
+              Filter: (status = 'C'::bpchar)
+              Buffers: shared hit=12
+Planning:
+  Buffers: shared hit=14
+Planning Time: 0.185 ms
+Execution Time: 0.049 ms
 ```
 
 ### Análise
