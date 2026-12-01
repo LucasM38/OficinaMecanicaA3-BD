@@ -610,7 +610,9 @@ Execution Time: 0.049 ms
 
 ### Análise
 
-*(Escrever com as palavras do grupo, a partir dos planos acima: o que mudou de `Seq Scan` para busca por índice, quantas linhas foram lidas antes e depois, quanto caiu o tempo e por quê.)*
+Antes dos indices, o banco tinha que ler a tabela toda pra responder cada uma das consultas, o que levava uns 12 a 42ms, ai depois que colocamos os indices, ele vai nas linhas certas de primeira o que fez o tempo cair muito consideravelmente, com numeros 300 e 860 vezes mais rapido. 
+Na 1B o indice já ta com as colunas que a consulta pediu então ele nem precisa de fato ler a tabela.
+Na 1C, o banco primeiro acha os carros do cliente pelo indice e depois acha as ordens de serviço desses carros também pelo índice, em vez de ter que ler todas as duas tabelas inteiras.
 
 - Índices aceleram a leitura, mas custam espaço e deixam cada `INSERT` e `UPDATE` um pouco mais lento, porque o índice também é atualizado. Por isso só foram criados nas colunas que as regras consultam.
 - Em tabelas pequenas, como os dados de exemplo, o otimizador continua preferindo ler a tabela inteira; o ganho aparece com volume.
