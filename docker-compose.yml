@@ -1,5 +1,16 @@
-# Sobe o banco já com o esquema:  docker compose up -d --wait
-# Recriar do zero:                docker compose down -v && docker compose up -d --wait
+# Sobe o banco já com esquema, dados, procedures e índices:  docker compose up -d --wait
+# Verificação automatizada (Java, contra o banco do compose): docker compose run --rm testes
+# Aplicação Java em modo texto (menu no terminal):            docker compose run --rm app
+# Recriar do zero (os testes gravam dados):                   docker compose down -v && docker compose up -d --wait
+
+# Variáveis de conexão da aplicação Java dentro do compose (o banco é o serviço "db", porta 5432 da rede interna)
+x-java-env: &java-env
+  DB_HOST: db
+  PG_PORT: "5432"
+  DB_NAME: oficina
+  DB_USER: oficina
+  DB_PASSWORD: oficina_pwd
+
 services:
   db:
     image: postgres:17
@@ -39,3 +50,28 @@ services:
       - "${PGADMIN_PORT:-5050}:80"
     volumes:
       - ./pgadmin/servers.json:/pgadmin4/servers.json:ro   # já deixa o servidor "oficina" cadastrado
+
+  # Aplicação Java em modo texto. "profiles" mantém este serviço fora do "up": só roda com "docker compose run --rm app".
+  app:
+    build: ./app
+    container_name: oficina_app
+    profiles: ["tools"]
+    depends_on:
+      db:
+        condition: service_healthy
+    environment: *java-env
+    stdin_open: true
+    tty: true
+    command: ["console"]
+
+  # Verificação automatizada: "docker compose run --rm testes" (regras RN-01 a RN-05, constraints e consultas).
+  # Os testes gravam dados: numa segunda execução recrie o banco (docker compose down -v && docker compose up -d --wait).
+  testes:
+    build: ./app
+    container_name: oficina_testes
+    profiles: ["tools"]
+    depends_on:
+      db:
+        condition: service_healthy
+    environment: *java-env
+    command: ["teste"]

@@ -1,14 +1,19 @@
 # Oficina Mecânica — Projeto Integrador A3 (Banco de Dados)
 
 Sistema de gestão de uma oficina mecânica: clientes, veículos, mecânicos, catálogo de serviços e peças, e **ordens de serviço (OS)** com estoque de peças, garantia e regras de negócio dentro do banco.
-SGBD: **PostgreSQL 17** (PL/pgSQL). Aplicação: **Python** *(em desenvolvimento)*. Uso interno: quem opera é a equipe da oficina; o cliente é um cadastro, sem login.
+SGBD: **PostgreSQL 17** (PL/pgSQL). Aplicação: **Java** (JDBC, pasta `app/`). Uso interno: quem opera é a equipe da oficina; o cliente é um cadastro, sem login.
 
 ## Como rodar (só precisa do Docker)
 
 ```bash
-docker compose up -d --wait        # sobe o PostgreSQL já com esquema, dados e procedures
+docker compose up -d --wait        # sobe o PostgreSQL já com esquema, dados, procedures e índices
+docker compose run --rm testes     # verificação automatizada (Java), contra o banco do compose
+docker compose run --rm app        # aplicação Java em modo texto (menu no terminal)
 docker compose down -v             # apaga tudo; a próxima subida recarrega os scripts
 ```
+
+Os testes gravam dados no banco. Para rodá-los de novo, recrie o banco: `docker compose down -v && docker compose up -d --wait`.
+A interface com caixas de diálogo (`JOptionPane`) precisa de tela e roda fora do Docker: `iniciar.bat` (Windows) ou `./iniciar.sh` (Mac/Linux), com JDK 17 ou superior.
 
 Na primeira subida o banco executa, em ordem: `postgresql/01_ddl.sql`, `postgresql/02_inserts.sql`, `postgresql/procedures/procedures.sql` e `postgresql/04_indices.sql`.
 
@@ -31,8 +36,13 @@ No Mac, Linux ou Git Bash: `docker compose exec -T db psql -U oficina -d oficina
 
 ```
 .
-├── docker-compose.yml          # banco (+ pgAdmin opcional)
+├── docker-compose.yml          # banco, aplicação Java e testes (+ pgAdmin opcional)
 ├── README.md
+├── iniciar.bat / iniciar.sh    # sobe o banco e abre a interface gráfica Java
+├── app/                        # aplicação Java (JDBC), ver app/README.md
+│   ├── Dockerfile
+│   ├── lib/postgresql-42.7.2.jar
+│   └── src/oficina/            # Main, OficinaRepositorio, ConsoleApp, OficinaApp, TesteRegras
 ├── der/
 │   ├── oficina.puml            # DER em PlantUML (fonte)
 │   ├── oficina.mmd             # DER em Mermaid
@@ -610,17 +620,36 @@ Execution Time: 0.049 ms
 
 ### Análise
 
-Antes dos indices, o banco tinha que ler a tabela toda pra responder cada uma das consultas, o que levava uns 12 a 42ms, ai depois que colocamos os indices, ele vai nas linhas certas de primeira o que fez o tempo cair muito consideravelmente, com numeros 300 e 860 vezes mais rapido. 
-Na 1B o indice já ta com as colunas que a consulta pediu então ele nem precisa de fato ler a tabela.
-Na 1C, o banco primeiro acha os carros do cliente pelo indice e depois acha as ordens de serviço desses carros também pelo índice, em vez de ter que ler todas as duas tabelas inteiras.
+Antes dos indices, o banco tinha que ler a tabela toda pra responder cada uma das consultas, o que levava uns 12 a 42ms, ai depois que colocamos os indicies, ele vai na linhas certas de primeira o que fez o tempo cair muito consideravelmente, com numeros 300 e 800 vezes mais rapido. na 1B o indice já ta com as colunas que a consulta pediu então ele nem precisa de fato ler a tabela, Na 1C, o banco primeiro acha os carros do cliente pelo indice e depois acha as ordens de serviço desses carros também pelo índice, em vez de ter que ler todas as duas tabelas inteiras.
 
 - Índices aceleram a leitura, mas custam espaço e deixam cada `INSERT` e `UPDATE` um pouco mais lento, porque o índice também é atualizado. Por isso só foram criados nas colunas que as regras consultam.
 - Em tabelas pequenas, como os dados de exemplo, o otimizador continua preferindo ler a tabela inteira; o ganho aparece com volume.
 - Outras FKs sem índice (`item_servico.id_servico`, `item_peca.id_peca`) ficaram de fora porque o enunciado pede 3 índices; seriam os próximos candidatos.
 
-## Aplicação em Python *(em desenvolvimento)*
+## Aplicação em Java
 
-Critério 6: aplicação que se conecta ao PostgreSQL, chama as procedures e trata os erros de negócio (`BL001` e `BL002`). Pasta prevista: `app/`.
+Aplicação em Java (JDBC) na pasta `app/` (detalhes em `app/README.md`). Ela só chama o banco: as regras RN-01 a RN-05 ficam nas procedures e no trigger.
+
+| Peça | O que faz |
+|---|---|
+| `OficinaRepositorio` | Conexão JDBC, `CALL` das procedures, transação (`commit` ou `rollback`), consultas com bind (`?`) e tradução dos erros do banco |
+| `ConsoleApp` | Menu em modo texto, o que roda no Docker (`docker compose run --rm app`) |
+| `OficinaApp` | O mesmo menu com caixas de diálogo (`JOptionPane`), rodando no computador (`iniciar.bat` ou `./iniciar.sh`) |
+| `TesteRegras` | Verificação automatizada (`docker compose run --rm testes`): procedures no caminho feliz e nos erros, trigger, constraints barrando dado inválido e consultas com resultado esperado |
+
+| Opção do menu | Chamada no banco | Regra |
+|---|---|---|
+| 2 Abrir OS | `CALL sp_abrir_os` | km não pode ser menor que a atual; veículo sem OS em andamento |
+| 3 Iniciar execução | `CALL sp_iniciar_os` | RN-03: no máximo 3 OS em execução por mecânico |
+| 4 Incluir serviço | `CALL sp_adicionar_servico` | RN-01 (garantia cobra 0,00) e RN-04 (10% de fidelidade) |
+| 5 Incluir peça | `CALL sp_adicionar_peca` (+ trigger) | RN-02: saldo nunca negativo |
+| 6 Concluir OS | `CALL sp_concluir_os` | RN-05: exige 1 serviço; fixa a garantia |
+| 7 Cancelar OS | `CALL sp_cancelar_os` | RN-05: devolve as peças ao estoque |
+| 1 e 8 | `SELECT` com bind | consultas |
+
+Erros de negócio: o banco devolve `RAISE EXCEPTION` com SQLSTATE `BL001` (regra violada) ou `BL002` (estoque insuficiente). A aplicação desfaz a transação (`rollback`), mostra a mensagem em português e volta ao menu. Violações de constraint (classe `23`) aparecem como "Dado recusado"; qualquer outro erro é tratado como erro técnico.
+
+> Prints da execução no compose *(inserir após rodar: saída do `docker compose run --rm testes` e uma tela do menu)*
 
 ## Prints
 
@@ -634,6 +663,7 @@ Capturas de tela em `docs/prints/`, já inseridas nas seções correspondentes:
 - **Ferramenta:** Claude (Anthropic).
 - **Uso:** apoio na modelagem (DER em PlantUML e Mermaid), no DDL, nos dados de exemplo, nas 10 consultas, nas procedures, no trigger e nos testes, no `docker-compose.yml` e nos textos do README, tomando como base o projeto exemplo DespensaViva.
 - **Verificação feita pelo grupo:** os scripts foram executados no PostgreSQL em Docker, com consulta pelo pgAdmin; o DDL, as 10 consultas e os 25 testes das procedures rodaram sem erro, os resultados das consultas foram comparados com os valores esperados e o resumo dos testes deu 0 falhas (prints em `docs/prints/`).
+- **Aplicação Java:** o código de `app/` (JDBC, menu e testes) foi escrito por um integrante com apoio de IA e testado por ele num PostgreSQL 16 fora do Docker (40 verificações de regras e 5 de concorrência sem falha). Depois, a IA o adaptou para o compose (modo console, `Dockerfile`, serviços `app` e `testes`) e acrescentou testes de constraints e de consultas. *(Completar: execução pelo grupo no compose.)*
 - **Limite da IA:** a IA não executou o PostgreSQL; a lógica das consultas foi conferida em outro motor (SQLite) e o restante por leitura, então a execução real ficou com o grupo.
 - **Erros encontrados e corrigidos durante o trabalho:** pasta `postgres` em vez de `postgresql` (o compose não achava os scripts); tamanho da placa diferente entre DER (8) e DDL (7); referência desatualizada de arquivo nos READMEs; `<` não funciona no PowerShell.
 - **Responsabilidade do grupo:** entender e conseguir explicar cada regra, consulta e procedure na defesa oral.
