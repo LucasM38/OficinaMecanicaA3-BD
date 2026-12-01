@@ -649,7 +649,7 @@ Aplicação em Java (JDBC) na pasta `app/` (detalhes em `app/README.md`). Ela s�
 
 Erros de negócio: o banco devolve `RAISE EXCEPTION` com SQLSTATE `BL001` (regra violada) ou `BL002` (estoque insuficiente). A aplicação desfaz a transação (`rollback`), mostra a mensagem em português e volta ao menu. Violações de constraint (classe `23`) aparecem como "Dado recusado"; qualquer outro erro é tratado como erro técnico.
 
-> Prints da execução no compose *(inserir após rodar: saída do `docker compose run --rm testes` e uma tela do menu)*
+> Prints da execução no compose *(docs/prints/docker compose testes.png)*
 
 ## Prints
 
