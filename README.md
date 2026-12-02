@@ -42,6 +42,7 @@ No Mac, Linux ou Git Bash: `docker compose exec -T db psql -U oficina -d oficina
 ├── docker-compose.yml          # banco, aplicação Java e testes (+ pgAdmin opcional)
 ├── README.md
 ├── AGENTS.md                   # memória do projeto para o agente de IA
+├── opencode.json               # política de permissões do agente (push negado, comandos com ask)
 ├── iniciar.bat / iniciar.sh    # sobe o banco e abre a interface gráfica Java
 ├── app/                        # aplicação Java (JDBC), ver docs/README_APLICACAO.md
 │   ├── Dockerfile
@@ -679,16 +680,16 @@ Capturas de tela em `docs/prints/`, já inseridas nas seções correspondentes:
 
 - **Ferramenta e modelo:** Claude (Anthropic), usado pelo chat, modelo Claude Sonnet 5.5 *(conferir o modelo exibido na conversa)*. A parte da aplicação Java foi escrita por um integrante, e depois adaptada ao compose com o Claude.
 - **Skills:** não usamos skills do OpenCode. No chat, o Claude gerou os arquivos e conferiu a lógica das consultas em SQLite e a compilação do Java no JDK. Ele não executou o PostgreSQL: **todo o SQL foi executado e verificado pelo grupo** no Docker.
-- **Setup:** declaramos a ferramenta e o modelo aqui, como o enunciado permite para quem não usa o OpenCode. O `AGENTS.md` na raiz registra o SGBD, a linguagem e as regras para o agente.
+- **Setup:** não usamos o OpenCode; declaramos a ferramenta e o modelo aqui, como o enunciado permite para outro modelo. Mantemos versionados na raiz o `AGENTS.md` (SGBD, linguagem e regras para o agente) e o `opencode.json` (política de permissões: `git push` negado e comandos com `ask`), como pede o enunciado.
 
 | # | Artefato | Pedido (resumo) | O que o agente errou ou omitiu | O que o grupo fez |
 |---|---|---|---|---|
 | 1 | DER (PlantUML e Mermaid) | DER da oficina com 8 entidades, PK/UK/FK, cardinalidades e N:M | Deixou a placa como `VARCHAR(8)` no DER e `VARCHAR(7)` no DDL, e o bloco Mermaid do README tinha vários atributos por linha, que o GitHub não renderiza | A diferença apareceu na revisão do DER contra o DDL; corrigimos o `.puml`, exportamos o PNG de novo e refizemos o Mermaid |
 | 2 | DDL e dados de exemplo | Scripts do PostgreSQL com constraints nomeadas e `ON DELETE` explícito | Entregou o "roda do zero" sem poder executar o banco | Rodamos no Docker e conferimos com `verifica_ddl.sql`: 42 constraints, 0 fora do padrão, 0 FK sem `ON DELETE` |
 | 3 | Consultas | 10 consultas (JOIN, window function e agregação) com resultado esperado | Calculou os resultados esperados em outro motor (SQLite) | Rodamos no PostgreSQL e comparamos as 10 consultas com a tabela do README; todas bateram |
-| 4 | Procedures e trigger | Trigger de estoque, 6 procedures e testes | Nenhum erro encontrado nos 25 testes SQL; o agente não pôde executá-los entretanto o grupo conferiu um por um e todos estavam em funcionando | Executamos no pgAdmin: 25 testes OK e 0 falhas |
+| 4 | Procedures e trigger | Trigger de estoque, 6 procedures e testes | Nenhum erro encontrado nos 25 testes SQL; o agente não pôde executá-los; o grupo conferiu um por um e todos funcionaram | Executamos no pgAdmin: 25 testes OK e 0 falhas |
 | 5 | Índices e EXPLAIN | Script de medição antes e depois com volume | O schema de teste copiou os índices existentes e contaminou o "antes" (`Index Scan` em 0,04 ms); o paralelismo voltou depois de um `RESET` | O plano do grupo mostrava `Index Scan` no "antes"; identificamos o problema lendo o plano, derrubamos os índices, desligamos o paralelismo e refizemos os 6 `EXPLAIN` com cache quente |
 | 6 | Aplicação Java | Encaixar a aplicação no compose | Só apontou a exigência do serviço `testes` e que a interface gráfica não roda em contêiner depois de reler o enunciado; faltavam testes de constraints e de consultas | Adicionamos o modo texto, o serviço `testes` e 5 verificações; rodamos: 45 OK, 0 falhas |
 | 7 | README | Seções, tabelas e este registro | Referências desatualizadas (`02_procedures.sql`, um print que não existia) e um primeiro registro de IA fora do formato exigido | Conferimos o repositório baixado contra os arquivos e corrigimos o README |
 
-**Reflexão do grupo** : A IA ajudou bastante a fazer os scripts, os testes e a documentação mais rápido, além de perceber algumas coisas que estavam faltando no enunciado. Por outro lado, teve dificuldades em manter tudo organizado e igual entre os arquivos, como placas, nomes de arquivos e números usados nos testes. Como ela também não conseguia executar o banco de dados, tivemos que testar tudo por conta própria para ter certeza de que funcionava. Se fôssemos fazer novamente, leríamos todo o enunciado antes de começar, conferiríamos melhor as informações entre os arquivos e faríamos os testes em uma cópia limpa do projeto desde o início.
+**Reflexão do grupo:** A IA ajudou bastante a fazer os scripts, os testes e a documentação mais rápido, além de perceber algumas coisas que estavam faltando no enunciado. Por outro lado, teve dificuldades em manter tudo organizado e igual entre os arquivos, como placas, nomes de arquivos e números usados nos testes. Como ela também não conseguia executar o banco de dados, tivemos que testar tudo por conta própria para ter certeza de que funcionava. Se fôssemos fazer novamente, leríamos todo o enunciado antes de começar, conferiríamos melhor as informações entre os arquivos e faríamos os testes em uma cópia limpa do projeto desde o início.

@@ -38,5 +38,5 @@ RN-01 garantia de 90 dias (retorno cobrado 0,00) · RN-02 estoque de peça nunca
 2. Nunca inventar tempos ou planos: o `EXPLAIN` do README é texto colado de execução do grupo.
 3. `DROP`, `TRUNCATE` e `DELETE`/`UPDATE` sem `WHERE` só aparecem nos scripts de laboratório (`01_ddl.sql`, `02_inserts.sql`, `performance/medir_indices.sql`), revisados pelo grupo, e nunca contra outro banco que não seja o do laboratório.
 4. Nenhum dado pessoal real (CPF, e-mail, telefone), credencial ou chave de API em prompts, dados de teste ou no Git. As senhas do `docker-compose.yml` são **de laboratório**.
-5. `git push` e a publicação são do grupo. O agente propõe, a equipe decide.
+5. `git push` e a publicação são do grupo (negado no `opencode.json`). O agente propõe, a equipe decide.
 6. Antes de entregar: conferir README × arquivos × compose (nomes de arquivos e números citados).
