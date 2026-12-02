@@ -43,7 +43,7 @@ No Mac, Linux ou Git Bash: `docker compose exec -T db psql -U oficina -d oficina
 ├── README.md
 ├── AGENTS.md                   # memória do projeto para o agente de IA
 ├── iniciar.bat / iniciar.sh    # sobe o banco e abre a interface gráfica Java
-├── app/                        # aplicação Java (JDBC), ver app/README.md
+├── app/                        # aplicação Java (JDBC), ver docs/README_APLICACAO.md
 │   ├── Dockerfile
 │   ├── lib/postgresql-42.7.2.jar
 │   └── src/oficina/            # Main, OficinaRepositorio, ConsoleApp, OficinaApp, TesteRegras
@@ -454,7 +454,7 @@ O compose carrega o `procedures.sql` na subida, depois do seed, para que o trigg
 | `sp_cancelar_os` | Procedure | RN-05 | A ou E → X; devolve as peças ao estoque; valor total 0,00 |
 | `fn_recalcula_total` | Função | — | Soma serviços e peças e grava em `ordem_servico.valor_total` |
 
-O mínimo da rubrica é 2 procedures e 1 trigger. Há 6 procedures porque as regras RN-01 a RN-05 precisam de um lugar para viver, e a aplicação em Python usa todas.
+O mínimo da rubrica é 2 procedures e 1 trigger. Há 6 procedures porque as regras RN-01 a RN-05 precisam de um lugar para viver, e a aplicação Java usa todas.
 
 ### Ciclo de vida da OS
 
@@ -475,7 +475,7 @@ Serviços e peças entram em A ou E (`sp_adicionar_servico`, `sp_adicionar_peca`
 - Cada validação usa `RAISE EXCEPTION ... USING ERRCODE`, com mensagem em português que a aplicação pode mostrar ao usuário.
 - `unique_violation` é capturado em `EXCEPTION` e convertido em `BL001` (serviço ou peça já lançados na OS).
 - O `CHECK ck_peca_estoque` continua como defesa final se alguém alterar o estoque direto.
-- Em Python, o erro chega com o código no atributo `sqlstate` (psycopg), e a aplicação decide entre mostrar a mensagem (`BL001`, `BL002`) ou tratar como erro técnico.
+- Em Java, o erro chega como `SQLException` com o código em `getSQLState()` (`BL001` ou `BL002`), e a aplicação decide entre mostrar a mensagem ou tratar como erro técnico.
 
 ### Decisões
 
@@ -633,7 +633,7 @@ Antes dos indices, o banco tinha que ler a tabela toda pra responder cada uma da
 
 ## Aplicação em Java
 
-Aplicação em Java (JDBC) na pasta `app/` (detalhes em `app/README.md`). Ela só chama o banco: as regras RN-01 a RN-05 ficam nas procedures e no trigger.
+Aplicação em Java (JDBC) na pasta `app/` (detalhes em `docs/README_APLICACAO.md`). Ela só chama o banco: as regras RN-01 a RN-05 ficam nas procedures e no trigger.
 
 | Peça | O que faz |
 |---|---|
@@ -671,7 +671,7 @@ Capturas de tela em `docs/prints/`, já inseridas nas seções correspondentes:
 - **Índices que mascaram o "antes".** Na primeira medição, o "antes" já usava índice porque o schema de teste tinha copiado os índices existentes, e os tempos ficaram iguais antes e depois. O problema apareceu no plano (`Index Scan` onde devia haver `Seq Scan`); corrigimos o script e refizemos as seis medições. Aprendizado: ler o plano, não só o tempo.
 - **Cache frio e paralelismo.** Planos com `shared read` (cache frio) ou com `Gather` (paralelismo, que voltou depois de um `RESET`) deram tempos diferentes. Passamos a rodar cada `EXPLAIN` 3 vezes, usar a última e desligar o paralelismo.
 - **Placa com tamanhos diferentes.** O DER tinha `VARCHAR(8)` e o DDL `VARCHAR(7)`. Passamos a comparar DER, DDL e README a cada mudança.
-- **Tema e linguagem mudaram no meio.** O tema original (biblioteca) não valia pelo enunciado, então trocamos para oficina mecânica e o professor aprovou. A aplicação passou de Python para Java, e a interface com caixas de diálogo não roda dentro de um contêiner, então acrescentamos o modo texto para rodar pelo compose.
+- **Interface gráfica no Docker.** A interface com caixas de diálogo (`JOptionPane`) não abre dentro de um contêiner. Por isso acrescentamos um modo texto (`ConsoleApp`) que roda pelo compose, e deixamos a interface gráfica para rodar no computador com `iniciar.bat` ou `./iniciar.sh`.
 - **PowerShell e pgAdmin.** O `<` do terminal não funciona no PowerShell (usamos `docker compose cp`), e o pgAdmin mostra só o resultado da última consulta selecionada, então rodamos um bloco por vez.
 - **O que aprendemos de regra de negócio no banco.** O trigger de estoque vale para qualquer caminho de escrita, e as procedures sem `COMMIT` deixam os testes desfazerem tudo. Os testes que gravam dados pedem um banco recriado a cada execução.
 
