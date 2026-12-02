@@ -1,7 +1,10 @@
 # Oficina Mecânica — Projeto Integrador A3 (Banco de Dados)
 
+## Domínio
+
 Sistema de gestão de uma oficina mecânica: clientes, veículos, mecânicos, catálogo de serviços e peças, e **ordens de serviço (OS)** com estoque de peças, garantia e regras de negócio dentro do banco.
 SGBD: **PostgreSQL 17** (PL/pgSQL). Aplicação: **Java** (JDBC, pasta `app/`). Uso interno: quem opera é a equipe da oficina; o cliente é um cadastro, sem login.
+O problema: controlar o que cada veículo recebeu de serviço e peça, sem deixar o estoque ficar negativo, respeitar a garantia de 90 dias e não sobrecarregar os mecânicos. As 5 regras com número (RN-01 a RN-05) estão na seção do DER.
 
 ## Como rodar (só precisa do Docker)
 
@@ -38,6 +41,7 @@ No Mac, Linux ou Git Bash: `docker compose exec -T db psql -U oficina -d oficina
 .
 ├── docker-compose.yml          # banco, aplicação Java e testes (+ pgAdmin opcional)
 ├── README.md
+├── AGENTS.md                   # memória do projeto para o agente de IA
 ├── iniciar.bat / iniciar.sh    # sobe o banco e abre a interface gráfica Java
 ├── app/                        # aplicação Java (JDBC), ver app/README.md
 │   ├── Dockerfile
@@ -53,7 +57,8 @@ No Mac, Linux ou Git Bash: `docker compose exec -T db psql -U oficina -d oficina
 │   ├── 03_consultas.sql        # 10 consultas
 │   ├── 04_indices.sql          # 3 índices nas FKs
 │   ├── performance/
-│   │   └── medir_indices.sql   # EXPLAIN ANALYZE antes/depois, com volume
+│   │   ├── medir_indices.sql   # EXPLAIN ANALYZE antes/depois, com volume
+│   │   └── explain_antes_depois.txt  # planos e tempos (texto colado das execuções)
 │   ├── verifica_ddl.sql        # conferência das constraints
 │   └── procedures/
 │       ├── procedures.sql      # trigger + procedures
@@ -660,12 +665,30 @@ Capturas de tela em `docs/prints/`, já inseridas nas seções correspondentes:
 - `consultas/consultaQ01.png` a `consultaQ10.png`: as 10 consultas (seção de consultas);
 - `testes_procedures.png`: resultado dos testes das procedures (seção de procedures).
 
-## Registro de uso de IA *(rascunho: o grupo deve revisar e completar)*
+## Dificuldades e aprendizados
 
-- **Ferramenta:** Claude (Anthropic).
-- **Uso:** apoio na modelagem (DER em PlantUML e Mermaid), no DDL, nos dados de exemplo, nas 10 consultas, nas procedures, no trigger e nos testes, no `docker-compose.yml` e nos textos do README, tomando como base o projeto exemplo DespensaViva.
-- **Verificação feita pelo grupo:** os scripts foram executados no PostgreSQL em Docker, com consulta pelo pgAdmin; o DDL, as 10 consultas e os 25 testes das procedures rodaram sem erro, os resultados das consultas foram comparados com os valores esperados e o resumo dos testes deu 0 falhas (prints em `docs/prints/`).
-- **Aplicação Java:** o código de `app/` (JDBC, menu e testes) foi escrito por um integrante com apoio de IA e testado por ele num PostgreSQL 16 fora do Docker (40 verificações de regras e 5 de concorrência sem falha). Depois, a IA o adaptou para o compose (modo console, `Dockerfile`, serviços `app` e `testes`) e acrescentou testes de constraints e de consultas. O grupo rodou `docker compose run --rm testes` (45 verificações OK, 0 falhas, print em `docs/prints/`) e usou o menu em modo texto (`docker compose run --rm app`) no compose.
-- **Limite da IA:** a IA não executou o PostgreSQL; a lógica das consultas foi conferida em outro motor (SQLite) e o restante por leitura, então a execução real ficou com o grupo.
-- **Erros encontrados e corrigidos durante o trabalho:** pasta `postgres` em vez de `postgresql` (o compose não achava os scripts); tamanho da placa diferente entre DER (8) e DDL (7); referência desatualizada de arquivo nos READMEs; `<` não funciona no PowerShell.
-- **Responsabilidade do grupo:** entender e conseguir explicar cada regra, consulta e procedure na defesa oral.
+- **Caminho dos scripts no compose.** O banco não subiu porque a pasta se chamava `postgres` e o compose procurava `postgresql`: o Docker cria uma pasta vazia no lugar do arquivo e a inicialização quebra. Aprendemos a conferir o caminho dos volumes primeiro e a testar numa cópia limpa (`docker compose down -v`).
+- **Índices que mascaram o "antes".** Na primeira medição, o "antes" já usava índice porque o schema de teste tinha copiado os índices existentes, e os tempos ficaram iguais antes e depois. O problema apareceu no plano (`Index Scan` onde devia haver `Seq Scan`); corrigimos o script e refizemos as seis medições. Aprendizado: ler o plano, não só o tempo.
+- **Cache frio e paralelismo.** Planos com `shared read` (cache frio) ou com `Gather` (paralelismo, que voltou depois de um `RESET`) deram tempos diferentes. Passamos a rodar cada `EXPLAIN` 3 vezes, usar a última e desligar o paralelismo.
+- **Placa com tamanhos diferentes.** O DER tinha `VARCHAR(8)` e o DDL `VARCHAR(7)`. Passamos a comparar DER, DDL e README a cada mudança.
+- **Tema e linguagem mudaram no meio.** O tema original (biblioteca) não valia pelo enunciado, então trocamos para oficina mecânica e o professor aprovou. A aplicação passou de Python para Java, e a interface com caixas de diálogo não roda dentro de um contêiner, então acrescentamos o modo texto para rodar pelo compose.
+- **PowerShell e pgAdmin.** O `<` do terminal não funciona no PowerShell (usamos `docker compose cp`), e o pgAdmin mostra só o resultado da última consulta selecionada, então rodamos um bloco por vez.
+- **O que aprendemos de regra de negócio no banco.** O trigger de estoque vale para qualquer caminho de escrita, e as procedures sem `COMMIT` deixam os testes desfazerem tudo. Os testes que gravam dados pedem um banco recriado a cada execução.
+
+## Uso de IA
+
+- **Ferramenta e modelo:** Claude (Anthropic), usado pelo chat, modelo Claude Sonnet 5.5 *(conferir o modelo exibido na conversa)*. A parte da aplicação Java foi escrita por um integrante *(informar a ferramenta usada)* e depois adaptada ao compose com o Claude.
+- **Skills:** não usamos skills do OpenCode. No chat, o Claude gerou os arquivos e conferiu a lógica das consultas em SQLite e a compilação do Java no JDK. Ele não executou o PostgreSQL: **todo o SQL foi executado e verificado pelo grupo** no Docker.
+- **Setup:** declaramos a ferramenta e o modelo aqui, como o enunciado permite para quem não usa o OpenCode. O `AGENTS.md` na raiz registra o SGBD, a linguagem e as regras para o agente.
+
+| # | Artefato | Pedido (resumo) | O que o agente errou ou omitiu | O que o grupo fez |
+|---|---|---|---|---|
+| 1 | DER (PlantUML e Mermaid) | DER da oficina com 8 entidades, PK/UK/FK, cardinalidades e N:M | Deixou a placa como `VARCHAR(8)` no DER e `VARCHAR(7)` no DDL, e o bloco Mermaid do README tinha vários atributos por linha, que o GitHub não renderiza | A diferença apareceu na revisão do DER contra o DDL; corrigimos o `.puml`, exportamos o PNG de novo e refizemos o Mermaid |
+| 2 | DDL e dados de exemplo | Scripts do PostgreSQL com constraints nomeadas e `ON DELETE` explícito | Entregou o "roda do zero" sem poder executar o banco | Rodamos no Docker e conferimos com `verifica_ddl.sql`: 42 constraints, 0 fora do padrão, 0 FK sem `ON DELETE` |
+| 3 | Consultas | 10 consultas (JOIN, window function e agregação) com resultado esperado | Calculou os resultados esperados em outro motor (SQLite) | Rodamos no PostgreSQL e comparamos as 10 consultas com a tabela do README; todas bateram |
+| 4 | Procedures e trigger | Trigger de estoque, 6 procedures e testes | Nenhum erro encontrado nos 25 testes SQL; o agente não pôde executá-los | Executamos no pgAdmin: 25 testes OK e 0 falhas |
+| 5 | Índices e EXPLAIN | Script de medição antes e depois com volume | O schema de teste copiou os índices existentes e contaminou o "antes" (`Index Scan` em 0,04 ms); o paralelismo voltou depois de um `RESET` | O plano do grupo mostrava `Index Scan` no "antes"; identificamos o problema lendo o plano, derrubamos os índices, desligamos o paralelismo e refizemos os 6 `EXPLAIN` com cache quente |
+| 6 | Aplicação Java | Encaixar a aplicação no compose | Só apontou a exigência do serviço `testes` e que a interface gráfica não roda em contêiner depois de reler o enunciado; faltavam testes de constraints e de consultas | Adicionamos o modo texto, o serviço `testes` e 5 verificações; rodamos: 45 OK, 0 falhas |
+| 7 | README | Seções, tabelas e este registro | Referências desatualizadas (`02_procedures.sql`, um print que não existia) e um primeiro registro de IA fora do formato exigido | Conferimos o repositório baixado contra os arquivos e corrigimos o README |
+
+**Reflexão do grupo** *(reescrever com as nossas palavras antes de entregar)*: a IA ajudou mais a montar rápido os scripts, os testes e a documentação, e a achar o que faltava no enunciado. Errou mais em coisas de consistência entre arquivos (placa, nomes de arquivos, índices copiados no teste) e não podia executar o banco, então só confiamos no que rodamos. Faríamos diferente: ler o enunciado inteiro antes de começar, conferir nomes e números entre DER, DDL e README a cada mudança, e rodar tudo numa cópia limpa mais cedo.
