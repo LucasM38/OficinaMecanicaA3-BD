@@ -1,0 +1,7 @@
+# compilados e arquivos locais
+app/out/
+*.class
+.env
+*.log
+.DS_Store
+Thumbs.db

@@ -649,7 +649,9 @@ Aplicação em Java (JDBC) na pasta `app/` (detalhes em `app/README.md`). Ela s�
 
 Erros de negócio: o banco devolve `RAISE EXCEPTION` com SQLSTATE `BL001` (regra violada) ou `BL002` (estoque insuficiente). A aplicação desfaz a transação (`rollback`), mostra a mensagem em português e volta ao menu. Violações de constraint (classe `23`) aparecem como "Dado recusado"; qualquer outro erro é tratado como erro técnico.
 
-> Prints da execução no compose *(docs/prints/docker compose testes.png)*
+Saída de `docker compose run --rm testes` no compose (**45 verificações OK, 0 falhas**):
+
+![docker compose run --rm testes](docs/prints/docker%20compose%20testes.png)
 
 ## Prints
 
@@ -663,7 +665,7 @@ Capturas de tela em `docs/prints/`, já inseridas nas seções correspondentes:
 - **Ferramenta:** Claude (Anthropic).
 - **Uso:** apoio na modelagem (DER em PlantUML e Mermaid), no DDL, nos dados de exemplo, nas 10 consultas, nas procedures, no trigger e nos testes, no `docker-compose.yml` e nos textos do README, tomando como base o projeto exemplo DespensaViva.
 - **Verificação feita pelo grupo:** os scripts foram executados no PostgreSQL em Docker, com consulta pelo pgAdmin; o DDL, as 10 consultas e os 25 testes das procedures rodaram sem erro, os resultados das consultas foram comparados com os valores esperados e o resumo dos testes deu 0 falhas (prints em `docs/prints/`).
-- **Aplicação Java:** o código de `app/` (JDBC, menu e testes) foi escrito por um integrante com apoio de IA e testado por ele num PostgreSQL 16 fora do Docker (40 verificações de regras e 5 de concorrência sem falha). Depois, a IA o adaptou para o compose (modo console, `Dockerfile`, serviços `app` e `testes`) e acrescentou testes de constraints e de consultas. *(Completar: execução pelo grupo no compose.)*
+- **Aplicação Java:** o código de `app/` (JDBC, menu e testes) foi escrito por um integrante com apoio de IA e testado por ele num PostgreSQL 16 fora do Docker (40 verificações de regras e 5 de concorrência sem falha). Depois, a IA o adaptou para o compose (modo console, `Dockerfile`, serviços `app` e `testes`) e acrescentou testes de constraints e de consultas. O grupo rodou `docker compose run --rm testes` (45 verificações OK, 0 falhas, print em `docs/prints/`) e usou o menu em modo texto (`docker compose run --rm app`) no compose.
 - **Limite da IA:** a IA não executou o PostgreSQL; a lógica das consultas foi conferida em outro motor (SQLite) e o restante por leitura, então a execução real ficou com o grupo.
 - **Erros encontrados e corrigidos durante o trabalho:** pasta `postgres` em vez de `postgresql` (o compose não achava os scripts); tamanho da placa diferente entre DER (8) e DDL (7); referência desatualizada de arquivo nos READMEs; `<` não funciona no PowerShell.
 - **Responsabilidade do grupo:** entender e conseguir explicar cada regra, consulta e procedure na defesa oral.
