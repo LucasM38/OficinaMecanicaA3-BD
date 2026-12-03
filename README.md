@@ -678,7 +678,7 @@ Capturas de tela em `docs/prints/`, já inseridas nas seções correspondentes:
 
 ## Uso de IA
 
-- **Ferramenta e modelo:** Claude (Anthropic), usado pelo chat, modelo Claude Sonnet 5.5 *(conferir o modelo exibido na conversa)*. A parte da aplicação Java foi escrita por um integrante, e depois adaptada ao compose com o Claude.
+- **Ferramenta e modelo:** Claude (Anthropic), usado pelo chat, modelo Claude Sonnet 5.5. A parte da aplicação Java foi escrita por um integrante, e depois adaptada ao compose com o Claude.
 - **Skills:** não usamos skills do OpenCode. No chat, o Claude gerou os arquivos e conferiu a lógica das consultas em SQLite e a compilação do Java no JDK. Ele não executou o PostgreSQL: **todo o SQL foi executado e verificado pelo grupo** no Docker.
 - **Setup:** não usamos o OpenCode; declaramos a ferramenta e o modelo aqui, como o enunciado permite para outro modelo. Mantemos versionados na raiz o `AGENTS.md` (SGBD, linguagem e regras para o agente) e o `opencode.json` (política de permissões: `git push` negado e comandos com `ask`), como pede o enunciado.
 
