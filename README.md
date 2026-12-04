@@ -22,7 +22,6 @@ Na primeira subida o banco executa, em ordem: `postgresql/01_ddl.sql`, `postgres
 
 | Item | Valor |
 |---|---|
-| Banco / usuário / senha | `oficina` / `oficina` / `oficina_pwd` (senha de laboratório) |
 | Porta do PostgreSQL | `5432` (outra porta: `PG_PORT=5433 docker compose up -d --wait`) |
 | Consultar pelo terminal | `docker compose exec db psql -U oficina -d oficina` |
 | pgAdmin (opcional, não é necessário para avaliar) | http://localhost:5050 (servidor `oficina` já cadastrado; senha do banco: `oficina_pwd`) |
